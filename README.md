@@ -87,7 +87,17 @@ Populate the integration settings in `.env` before using remote status or public
 
 Set `AUTHENTIK_CLIENT_ID`, `GITHUB_APP_ID`, and `GITHUB_APP_INSTALLATION_ID` as stack environment variables. Configure Caddy to proxy `ota-admin.ksp2redux.org` to `app:8080`.
 
+Set `OTA_REDIS_VOLUME` in the stack environment before applying this template. Redis holds queued publication jobs, sessions and cache data. On an existing installation, keep the same Compose project name and read the volume mounted at `/data` from the running Redis container. For example, run the following on the Docker host with the correct container name.
+
+```sh
+docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Type}} {{.Name}}{{end}}{{end}}' "${REDIS_CONTAINER:?Set REDIS_CONTAINER to the running container name}"
+```
+
+Confirm the type is `volume` and use the exact name as `OTA_REDIS_VOLUME`. If the mount is missing or unclear, stop and verify the deployment records. Only a new installation should create a fresh named volume. Compose requires a nonempty name and expects the volume to exist.
+
 The GitHub Actions workflow tests pull requests and pushes to `main`. A successful push to `main` publishes `ghcr.io/ksp2redux/otacontentadmin:main` plus an immutable commit-SHA tag. Make the GHCR package public after its first publication, then configure Portainer to pull the image by an immutable SHA tag for production deployments.
+
+Set `OTA_ADMIN_IMAGE` and `OTA_ADMIN_PULL_POLICY` together for the app, worker and scheduler. The default policy is `always` for registry images. For a host-built image, use `missing` with an explicit tag other than `latest`. Compose can still pull `latest` or an untagged image under that policy. Use `never` to forbid pulls and keep Portainer's forced re-pull option off for local builds.
 
 The Authentik provider must use authorization code with PKCE, asymmetric signing, issuer `https://sso.ksp2redux.org/application/o/redux-ota-admin/`, and exact callback `https://ota-admin.ksp2redux.org/auth/callback`. Request only `openid profile email`. Enforce the publisher group in Authentik as well as in this application.
 
@@ -113,8 +123,10 @@ Because this is a public repository for a privileged application, enable GitHub 
 vendor/bin/pint --test
 php artisan test
 php artisan route:list
-docker compose config
+python tests/test_compose.py
 ```
+
+The Compose tests need Docker Compose v2 or later. They render the stack with sample settings and require no running containers. For a specific deployment, run `docker compose config --quiet` with the stack variables from Production setup and confirm the selected Redis volume exists on that host.
 
 Staging must use a test Content repository and a non-production OneDev publication job. Production acceptance must exercise Authentik access denial, each content operation, Weblate no-op and pending-change paths, stale same-channel edits, a concurrent localization update, rollback, and failure recovery.
 

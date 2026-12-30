@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Check Redis storage and image selection
+        run: python tests/test_compose.py
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
